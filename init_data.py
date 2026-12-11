@@ -1,47 +1,68 @@
-import cv2
 import os
+import cv2
 from deepface import DeepFace
 from utils import mark_attendance
 
-# Path to known faces
 KNOWN_FACES_DIR = "database/faces"
+SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png")
 
-# Load all known images
+os.makedirs(KNOWN_FACES_DIR, exist_ok=True)
+
 known_faces = []
 names = []
 
 for filename in os.listdir(KNOWN_FACES_DIR):
-    if filename.endswith((".jpg", ".png", ".jpeg")):
+    if filename.lower().endswith(SUPPORTED_EXTENSIONS):
         path = os.path.join(KNOWN_FACES_DIR, filename)
         known_faces.append(path)
         names.append(os.path.splitext(filename)[0])
 
-# Start webcam
+if not known_faces:
+    print("Warning: No registered face images found in database/faces.")
+
 cap = cv2.VideoCapture(0)
-
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
-
+if not cap.isOpened():
+    print(
+        "Warning: Could not open webcam (index 0). "
+        "Ensure a camera is connected and not running in a headless environment."
+    )
+    cap.release()
+else:
     try:
-        for i, face_path in enumerate(known_faces):
-            result = DeepFace.verify(frame, face_path, enforce_detection=False)
-            if result["verified"]:
-                name = names[i]
-                mark_attendance(name)
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                print("Warning: Failed to read frame from webcam.")
+                break
 
-                # Draw box & label
-                cv2.putText(frame, f"{name}", (50, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-                break  # Avoid marking multiple times for one frame
+            try:
+                for i, face_path in enumerate(known_faces):
+                    try:
+                        result = DeepFace.verify(
+                            frame, face_path, enforce_detection=True
+                        )
+                    except ValueError:
+                        continue
 
-    except Exception as e:
-        print("Detection error:", e)
+                    if result.get("verified"):
+                        name = names[i]
+                        mark_attendance(name)
+                        cv2.putText(
+                            frame,
+                            name,
+                            (50, 50),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            1,
+                            (0, 255, 0),
+                            2,
+                        )
+                        break
+            except Exception as e:
+                print("Detection error:", e)
 
-    cv2.imshow("Smart Attendance - DeepFace", frame)
-
-    if cv2.waitKey(1) == ord('q'):
-        break
-
-cap.release()
-cv2.destroyAllWindows()
+            cv2.imshow("Smart Attendance - DeepFace", frame)
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
