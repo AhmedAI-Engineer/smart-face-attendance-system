@@ -6,17 +6,18 @@ A real-time computer vision attendance application built with **DeepFace**, **Op
 
 ## Architecture & Features
 
-- **Webcam User Enrollment (`Add User`):** Captures a reference face frame via OpenCV (`cv2.VideoCapture(0)`) and saves it under `database/faces/<name>.jpg`.
-- **Real-Time Face Verification (`Mark Attendance`):** Captures live webcam frames, resizes frames (`320x240`) with frame-skipping for responsive inference, and verifies faces against registered users via `DeepFace.verify(..., enforce_detection=False)`.
-- **Automated CSV Logging (`utils.py`):** Records `Name` and `Timestamp` (`%Y-%m-%d %H:%M:%S`) via `mark_attendance(name)` into `database/attendence.csv`, preventing duplicate marks during the same active session.
-- **Attendance Viewer & Export (`Download CSV` & `Registered Users`):** Displays the attendance log table in Pandas, enables one-click `attendance.csv` download, and lists enrolled users.
-- **Standalone Verification Script (`init_data.py`):** Runs OpenCV webcam recognition and attendance logging directly from the terminal without the Streamlit UI.
+- **Webcam User Enrollment (`Add User`):** Sanitizes entered names (`[a-zA-Z0-9 _-]`) to prevent invalid paths, captures a reference face frame via OpenCV (`cv2.VideoCapture(0)`), and saves it under `database/faces/<name>.jpg`.
+- **Real-Time Face Verification (`Mark Attendance`):** Loads `.jpg`, `.jpeg`, and `.png` reference images (`os.path.splitext`), captures live webcam frames (`320x240` resized with frame-skipping), and runs `DeepFace.verify(..., enforce_detection=True)` inside `try ... except ValueError` so frames without a detected face do not produce false matches.
+- **Automated CSV Logging & Deduplication (`utils.py`):** Ensures `database/` exists and appends `Name` and `Timestamp` (`%Y-%m-%d %H:%M:%S`) via `mark_attendance(name)` to `database/attendance.csv` with **daily deduplication** (each person is logged at most once per calendar day, alongside active-session tracking in the UI).
+- **Safe Webcam Handling:** Wraps `cv2.VideoCapture(0)` in `try ... finally` (`cap.release()` and `cv2.destroyAllWindows()`) and displays clear warnings when no camera is available or when running in a headless environment.
+- **Attendance Viewer & Export (`Download CSV` & `Registered Users`):** Displays records from `database/attendance.csv` in Pandas, enables one-click `attendance.csv` download, and lists enrolled users.
+- **Standalone Verification Script (`init_data.py`):** Runs OpenCV webcam recognition (`enforce_detection=True`) and daily-deduplicated attendance logging directly from the terminal without the Streamlit UI.
 
 ---
 
 ## Tech Stack
 
-- **Face Recognition:** DeepFace (`DeepFace.verify`)
+- **Face Recognition:** DeepFace (`DeepFace.verify`), `tf-keras`
 - **Computer Vision:** OpenCV (`cv2`)
 - **Web Interface:** Streamlit
 - **Data Handling:** Pandas, CSV
@@ -27,14 +28,15 @@ A real-time computer vision attendance application built with **DeepFace**, **Op
 
 ```text
 smart-face-attendance-system/
-├── app.py               # Streamlit multi-view control panel (Home, Add User, Mark Attendance, Download CSV, Registered Users)
-├── utils.py             # CSV attendance logging helper (mark_attendance)
+├── app.py               # Streamlit control panel (Home, Add User, Mark Attendance, Download CSV, Registered Users)
+├── utils.py             # CSV attendance logging with daily deduplication (database/attendance.csv)
 ├── init_data.py         # Standalone OpenCV + DeepFace webcam verification script
+├── requirements.txt     # Python package dependencies
+├── .gitignore           # Excludes __pycache__/, *.pyc, *.pkl, and .env
 ├── database/
-│   ├── faces/           # Stored user reference images (.jpg/.png)
-│   └── attendence.csv   # Timestamped attendance log
-├── assets_images/       # UI banner assets
-└── README.md
+│   ├── faces/           # Stored user reference images (.jpg/.jpeg/.png)
+│   └── attendance.csv   # Generated timestamped attendance log
+└── assets_images/       # UI banner assets
 ```
 
 ---
@@ -49,7 +51,7 @@ smart-face-attendance-system/
 
 2. **Install dependencies**
    ```bash
-   pip install streamlit opencv-python pandas deepface tf-keras
+   pip install -r requirements.txt
    ```
 
 3. **Run the Streamlit application**
@@ -57,7 +59,7 @@ smart-face-attendance-system/
    streamlit run app.py
    ```
 
-4. *(Optional)* Run the standalone webcam verification script:
+4. **(Optional) Run the standalone webcam verification script**
    ```bash
    python init_data.py
    ```
