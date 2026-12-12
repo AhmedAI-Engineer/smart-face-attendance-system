@@ -1,6 +1,8 @@
 # Smart Face Attendance System
 
-A real-time computer vision attendance application built with **DeepFace**, **OpenCV**, **Pandas**, and **Streamlit** that enrolls users from webcam captures, verifies faces against stored reference images, and logs timestamped attendance records to CSV.
+🌐 **Live Web App:** [ahmedai-engineer.github.io/smart-face-attendance-system](https://ahmedai-engineer.github.io/smart-face-attendance-system/)
+
+A real-time computer vision attendance application built with **DeepFace**, **OpenCV**, **FastAPI**, **Pandas**, and **Streamlit** that enrolls users from webcam captures or photo uploads, verifies faces against stored reference images, logs timestamped attendance records with daily deduplication to CSV, and includes a live browser-ready web demo.
 
 ---
 
@@ -28,9 +30,16 @@ A real-time computer vision attendance application built with **DeepFace**, **Op
 
 ```text
 smart-face-attendance-system/
+├── docs/
+│   └── index.html       # Live interactive web app (webcam/photo face check-in, enrollment, CSV export)
+├── backend/
+│   ├── main.py          # FastAPI DeepFace server (/health, /enroll, /verify, /attendance)
+│   └── requirements.txt # FastAPI + DeepFace server dependencies
 ├── app.py               # Streamlit control panel (Home, Add User, Mark Attendance, Download CSV, Registered Users)
 ├── utils.py             # CSV attendance logging with daily deduplication (database/attendance.csv)
 ├── init_data.py         # Standalone OpenCV + DeepFace webcam verification script
+├── render.yaml          # Render Web Service config for FastAPI backend
+├── vercel.json          # Vercel static config for docs/index.html
 ├── requirements.txt     # Python package dependencies
 ├── .gitignore           # Excludes __pycache__/, *.pyc, *.pkl, and .env
 ├── database/

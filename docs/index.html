@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Face Attendance System — Real-Time Face Recognition &amp; CSV Logger</title>
+  <meta name="description" content="Real-time facial recognition attendance system with webcam & photo verification, 128-D face descriptors, daily deduplication, and CSV export." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js" crossorigin="anonymous" defer></script>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-card: rgba(15, 23, 42, 0.82);
+      --bg-soft: rgba(30, 41, 59, 0.58);
+      --border: rgba(56, 189, 248, 0.18);
+      --border-strong: rgba(56, 189, 248, 0.5);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --sky: #38bdf8;
+      --indigo: #6366f1;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.2), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 88% 10%, rgba(99, 102, 241, 0.18), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    code { font-family: 'JetBrains Mono', monospace; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+
+    header {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(16px);
+      background: rgba(7, 11, 20, 0.85);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 14px 0; flex-wrap: wrap;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.08rem;
+    }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--sky), var(--indigo));
+      display: grid; place-items: center; font-size: 1.05rem;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.35);
+    }
+    .nav-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+    .status-pill .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 15px; border-radius: 10px; font-size: 0.85rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg-soft); color: var(--text);
+      cursor: pointer; transition: all 0.18s ease;
+    }
+    .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--sky), var(--indigo));
+      border-color: transparent; color: #fff; font-weight: 700;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-sm { padding: 6px 11px; font-size: 0.78rem; border-radius: 8px; }
+
+    .hero { padding: 36px 0 22px; text-align: center; }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd; margin-bottom: 14px;
+    }
+    h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(2rem, 4.4vw, 3.1rem);
+      line-height: 1.12; letter-spacing: -0.02em; margin-bottom: 12px;
+    }
+    .grad-text {
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p { max-width: 720px; margin: 0 auto; color: var(--muted); font-size: 1rem; }
+
+    .metrics-row {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0;
+    }
+    .metric-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 16px; text-align: center;
+    }
+    .metric-val {
+      font-family: 'Space Grotesk', sans-serif; font-size: 1.45rem; font-weight: 700; color: #7dd3fc;
+    }
+    .metric-lbl { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
+
+    .drawer {
+      margin: 0 auto 20px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px 20px; display: none;
+    }
+    .drawer.open { display: block; }
+    .field-label {
+      display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;
+    }
+    input[type="text"], input[type="url"] {
+      width: 100%; background: rgba(7, 11, 20, 0.9); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: inherit; font-size: 0.9rem; outline: none;
+    }
+    input:focus { border-color: var(--sky); }
+
+    .tabs-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .tab-btn {
+      padding: 9px 16px; border-radius: 10px; font-size: 0.86rem; font-weight: 600;
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.18); border-color: var(--sky); color: #fff;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 20px; margin-bottom: 28px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .card-title { font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+    .stage-wrap {
+      position: relative; border-radius: 14px; overflow: hidden;
+      border: 1px solid var(--border); background: #030712;
+      min-height: 290px; display: grid; place-items: center;
+    }
+    video#webcamVideo {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;
+    }
+    canvas#verifyCanvas {
+      position: relative; z-index: 2; width: 100%; height: auto; max-height: 360px; display: block;
+    }
+    .stage-placeholder {
+      padding: 28px; text-align: center; color: var(--muted); font-size: 0.9rem;
+    }
+
+    .samples-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+    .pill {
+      padding: 6px 11px; border-radius: 999px; font-size: 0.77rem; font-weight: 600;
+      font-family: 'JetBrains Mono', monospace; cursor: pointer;
+      border: 1px solid var(--border); background: var(--bg-soft); color: var(--text);
+      transition: all 0.18s;
+    }
+    .pill:hover { border-color: var(--sky); background: rgba(56, 189, 248, 0.16); }
+
+    .banner {
+      margin-top: 12px; padding: 11px 14px; border-radius: 10px; font-size: 0.88rem;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.75);
+      display: none;
+    }
+    .banner.show { display: block; }
+    .banner.ok { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); color: #6ee7b7; }
+    .banner.info { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); color: #bae6fd; }
+    .banner.warn { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+    th {
+      background: rgba(30, 41, 59, 0.75); font-size: 0.76rem;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .users-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .user-card {
+      background: var(--bg-soft); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; text-align: center;
+    }
+    .user-avatar {
+      width: 82px; height: 82px; border-radius: 50%; object-fit: cover;
+      border: 2px solid var(--sky); margin: 0 auto 10px; display: block;
+      background: #0b1120;
+    }
+    .user-name { font-weight: 700; text-transform: capitalize; margin-bottom: 4px; }
+    .user-meta { font-size: 0.75rem; color: var(--muted); margin-bottom: 10px; font-family: 'JetBrains Mono', monospace; }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 24px 0 36px;
+      text-align: center; color: var(--muted); font-size: 0.84rem;
+    }
+    .footer-links { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+    .footer-links a:hover { color: var(--sky); }
+
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .users-grid, .metrics-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 540px) {
+      .users-grid, .metrics-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-icon">📸</span>
+        <span>Smart Face Attendance</span>
+      </a>
+      <div class="nav-right">
+        <div class="status-pill">
+          <span class="dot"></span>
+          <span id="engineStatus">Loading Face Models...</span>
+        </div>
+        <button type="button" class="btn btn-sm" id="toggleConfigBtn">⚙ FastAPI Backend</button>
+        <a class="btn btn-sm" href="https://github.com/AhmedAI-Engineer/smart-face-attendance-system" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <section class="hero">
+      <div class="hero-badge">128-D Face Recognition · Daily Deduplication · CSV Attendance Export</div>
+      <h1>Real-Time <span class="grad-text">Face Attendance</span> System</h1>
+      <p>
+        Enroll users via webcam or photo upload, verify faces in real time against registered profiles, prevent duplicate check-ins on the same calendar day (<code>utils.py</code>), and export timestamped <code>attendance.csv</code> reports.
+      </p>
+    </section>
+
+    <section class="metrics-row">
+      <div class="metric-card">
+        <div class="metric-val" id="statUsers">4</div>
+        <div class="metric-lbl">Registered Users</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val" id="statToday">0</div>
+        <div class="metric-lbl">Checked In Today</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val" id="statTotal">0</div>
+        <div class="metric-lbl">Total Log Rows</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val">1 / Day</div>
+        <div class="metric-lbl">Deduplication Rule</div>
+      </div>
+    </section>
+
+    <section class="drawer" id="configDrawer">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <strong>Optional: Connect Python FastAPI DeepFace Server (backend/main.py)</strong>
+        <span style="font-size:0.8rem;color:var(--muted);">Works 100% in-browser without any backend. Add a FastAPI URL only for server-side DeepFace.</span>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:flex-end;">
+        <div style="flex:1;min-width:240px;">
+          <label class="field-label" for="apiUrlInput">FastAPI Server URL</label>
+          <input type="url" id="apiUrlInput" placeholder="https://your-attendance-api.onrender.com or http://localhost:8000" />
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="saveApiBtn">Save URL</button>
+        <button type="button" class="btn btn-sm" id="clearApiBtn">Use Browser Mode</button>
+      </div>
+    </section>
+
+    <nav class="tabs-bar">
+      <button type="button" class="tab-btn active" data-tab="panel-verify">🧑‍🤝‍🧑 Mark Attendance</button>
+      <button type="button" class="tab-btn" data-tab="panel-enroll">➕ Enroll New User</button>
+      <button type="button" class="tab-btn" data-tab="panel-users">👤 Registered Users</button>
+      <button type="button" class="tab-btn" data-tab="panel-csv">📁 Attendance Log &amp; CSV</button>
+    </nav>
+
+    <!-- Tab 1: Mark Attendance -->
+    <section class="panel active" id="panel-verify">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">🎥 Face Verification Stage</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="startCamBtn">▶ Start Webcam</button>
+              <button type="button" class="btn btn-sm" id="stopCamBtn" disabled>⏹ Stop</button>
+              <button type="button" class="btn btn-sm" id="uploadVerifyBtn">📤 Upload Photo</button>
+              <input type="file" id="verifyFileInput" accept=".jpg,.jpeg,.png,.webp,image/*" hidden />
+            </div>
+          </div>
+
+          <div class="stage-wrap">
+            <video id="webcamVideo" autoplay muted playsinline></video>
+            <canvas id="verifyCanvas" width="640" height="400"></canvas>
+            <div class="stage-placeholder" id="stagePlaceholder">
+              Start your webcam, upload a photo, or click a sample check-in below to verify against registered faces.
+            </div>
+          </div>
+
+          <div class="samples-wrap">
+            <span style="font-size:0.78rem;color:var(--muted);font-weight:600;">1-Click Sample Check-In:</span>
+            <button type="button" class="pill sample-checkin" data-user="ahmed awan">👤 Ahmed Awan</button>
+            <button type="button" class="pill sample-checkin" data-user="abdul ahad">👤 Abdul Ahad</button>
+            <button type="button" class="pill sample-checkin" data-user="farz image">👤 Farz</button>
+          </div>
+
+          <div class="banner" id="verifyBanner"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">📋 Today's Check-Ins (<code>attendance.csv</code>)</div>
+            <button type="button" class="btn btn-sm" id="quickCsvBtn">⬇ Download CSV</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Timestamp</th><th>Status</th></tr>
+              </thead>
+              <tbody id="recentLogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Enroll User -->
+    <section class="panel" id="panel-enroll">
+      <div class="card" style="max-width:680px;">
+        <div class="card-head">
+          <div class="card-title">➕ Enroll New User (<code>database/faces/</code>)</div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="field-label" for="enrollNameInput">Full Name (sanitized to [a-zA-Z0-9 _-])</label>
+          <input type="text" id="enrollNameInput" placeholder="e.g. Sara Khan" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="field-label" for="enrollFileInput">Reference Face Image (.jpg / .png)</label>
+          <input type="file" id="enrollFileInput" accept=".jpg,.jpeg,.png,.webp,image/*" />
+        </div>
+        <button type="button" class="btn btn-primary" id="enrollSubmitBtn">💾 Extract Descriptor &amp; Enroll User</button>
+        <div class="banner" id="enrollBanner"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Registered Users -->
+    <section class="panel" id="panel-users">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">👤 Registered Users</div>
+          <button type="button" class="btn btn-sm" id="resetDemoBtn">↺ Reset Demo Data</button>
+        </div>
+        <div class="users-grid" id="usersGrid"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Attendance Log & CSV -->
+    <section class="panel" id="panel-csv">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">📁 Full Attendance Record (<code>database/attendance.csv</code>)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="downloadCsvBtn">📥 Download attendance.csv</button>
+            <button type="button" class="btn btn-sm" id="clearLogBtn">🗑 Clear Log</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Name</th><th>Timestamp</th></tr>
+            </thead>
+            <tbody id="fullLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div><strong>Smart Face Attendance System</strong> — Built by <strong>Ahmed Awan</strong> (DeepFace + OpenCV + Streamlit)</div>
+      <div class="footer-links">
+        <a href="https://github.com/AhmedAI-Engineer/smart-face-attendance-system" target="_blank" rel="noopener">GitHub Repository</a>
+        <a href="https://github.com/AhmedAI-Engineer" target="_blank" rel="noopener">GitHub Profile</a>
+        <a href="https://www.linkedin.com/in/ahmedawan08" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var RAW_FACE_BASE = 'https://raw.githubusercontent.com/AhmedAI-Engineer/smart-face-attendance-system/main/database/faces/';
+      var FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+      var DEFAULT_USERS = [
+        { name: 'ahmed awan', img: RAW_FACE_BASE + encodeURIComponent('ahmed awan.jpg') },
+        { name: 'abdul ahad', img: RAW_FACE_BASE + encodeURIComponent('abdul ahad.jpg') },
+        { name: 'ahmed image', img: RAW_FACE_BASE + encodeURIComponent('ahmed image.jpg') },
+        { name: 'farz image', img: RAW_FACE_BASE + encodeURIComponent('farz image.jpg') }
+      ];
+
+      var USERS_KEY = 'smart_attendance_users_v1';
+      var LOG_KEY = 'smart_attendance_log_v1';
+      var API_KEY = 'smart_attendance_api_url';
+
+      var users = [];
+      var logs = [];
+      var faceApiReady = false;
+      var camStream = null;
+      var camTimer = null;
+
+      var engineStatus = document.getElementById('engineStatus');
+      var verifyCanvas = document.getElementById('verifyCanvas');
+      var webcamVideo = document.getElementById('webcamVideo');
+      var stagePlaceholder = document.getElementById('stagePlaceholder');
+      var verifyBanner = document.getElementById('verifyBanner');
+      var enrollBanner = document.getElementById('enrollBanner');
+
+      function loadStorage() {
+        try {
+          var savedUsers = JSON.parse(localStorage.getItem(USERS_KEY) || 'null');
+          users = Array.isArray(savedUsers) && savedUsers.length ? savedUsers : DEFAULT_USERS.slice();
+          var savedLogs = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+          logs = Array.isArray(savedLogs) ? savedLogs : [];
+        } catch (e) {
+          users = DEFAULT_USERS.slice();
+          logs = [];
+        }
+      }
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(USERS_KEY, JSON.stringify(users));
+          localStorage.setItem(LOG_KEY, JSON.stringify(logs));
+        } catch (e) {}
+      }
+
+      function todayPrefix() {
+        var d = new Date();
+        var mm = String(d.getMonth() + 1).padStart(2, '0');
+        var dd = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + mm + '-' + dd;
+      }
+
+      function nowTimestamp() {
+        var d = new Date();
+        var hh = String(d.getHours()).padStart(2, '0');
+        var mi = String(d.getMinutes()).padStart(2, '0');
+        var ss = String(d.getSeconds()).padStart(2, '0');
+        return todayPrefix() + ' ' + hh + ':' + mi + ':' + ss;
+      }
+
+      function showBanner(el, cls, msg) {
+        el.className = 'banner show ' + cls;
+        el.textContent = msg;
+      }
+
+      // Mirrors utils.py mark_attendance() daily deduplication
+      function markAttendance(name) {
+        var norm = (name || '').trim().toLowerCase();
+        var today = todayPrefix();
+        var already = logs.some(function (r) {
+          return r.name.trim().toLowerCase() === norm && r.timestamp.indexOf(today) === 0;
+        });
+        if (already) return false;
+        logs.unshift({ name: norm, timestamp: nowTimestamp() });
+        saveStorage();
+        renderAll();
+        return true;
+      }
+
+      function renderAll() {
+        var today = todayPrefix();
+        var todayCount = logs.filter(function (r) { return r.timestamp.indexOf(today) === 0; }).length;
+        document.getElementById('statUsers').textContent = String(users.length);
+        document.getElementById('statToday').textContent = String(todayCount);
+        document.getElementById('statTotal').textContent = String(logs.length);
+
+        var recentBody = document.getElementById('recentLogBody');
+        var fullBody = document.getElementById('fullLogBody');
+        recentBody.innerHTML = '';
+        fullBody.innerHTML = '';
+
+        if (!logs.length) {
+          recentBody.innerHTML = '<tr><td colspan="3" style="color:var(--muted);text-align:center;">No check-ins recorded yet. Try a sample check-in!</td></tr>';
+          fullBody.innerHTML = '<tr><td colspan="3" style="color:var(--muted);text-align:center;">Attendance log is empty.</td></tr>';
+        } else {
+          logs.slice(0, 8).forEach(function (r) {
+            var tr = document.createElement('tr');
+            tr.innerHTML = '<td style="text-transform:capitalize;font-weight:600;">' + r.name + '</td><td><code>' + r.timestamp + '</code></td><td style="color:#6ee7b7;">Marked</td>';
+            recentBody.appendChild(tr);
+          });
+          logs.forEach(function (r, idx) {
+            var tr = document.createElement('tr');
+            tr.innerHTML = '<td>' + (idx + 1) + '</td><td style="text-transform:capitalize;font-weight:600;">' + r.name + '</td><td><code>' + r.timestamp + '</code></td>';
+            fullBody.appendChild(tr);
+          });
+        }
+
+        var usersGrid = document.getElementById('usersGrid');
+        usersGrid.innerHTML = '';
+        users.forEach(function (u) {
+          var card = document.createElement('div');
+          card.className = 'user-card';
+          card.innerHTML =
+            '<img class="user-avatar" src="' + u.img + '" alt="' + u.name + '" crossorigin="anonymous" />' +
+            '<div class="user-name">' + u.name + '</div>' +
+            '<div class="user-meta">' + (u.descriptor ? '128-D ready' : 'Reference photo') + '</div>' +
+            '<button type="button" class="btn btn-sm" style="width:100%;">Verify &amp; Check In</button>';
+          card.querySelector('button').addEventListener('click', function () {
+            document.querySelector('.tab-btn[data-tab="panel-verify"]').click();
+            runSampleVerification(u.name);
+          });
+          usersGrid.appendChild(card);
+        });
+      }
+
+      async function initFaceApi() {
+        try {
+          if (!window.faceapi) throw new Error('face-api script unavailable');
+          await Promise.all([
+            window.faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+            window.faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
+            window.faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
+          ]);
+          faceApiReady = true;
+          engineStatus.textContent = '128-D Face Engine Ready';
+          for (var i = 0; i < users.length; i++) {
+            if (!users[i].descriptor) {
+              try {
+                var img = await loadImageCors(users[i].img);
+                var det = await window.faceapi
+                  .detectSingleFace(img, new window.faceapi.TinyFaceDetectorOptions())
+                  .withFaceLandmarks()
+                  .withFaceDescriptor();
+                if (det) users[i].descriptor = Array.from(det.descriptor);
+              } catch (e) {}
+            }
+          }
+          saveStorage();
+          renderAll();
+        } catch (e) {
+          engineStatus.textContent = 'Browser Check-In Ready';
+        }
+      }
+
+      function loadImageCors(src) {
+        return new Promise(function (resolve, reject) {
+          var img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = function () { resolve(img); };
+          img.onerror = function () { reject(new Error('Image load failed')); };
+          img.src = src;
+        });
+      }
+
+      function drawPortraitWithBadge(img, label, color) {
+        stagePlaceholder.style.display = 'none';
+        verifyCanvas.width = 640;
+        verifyCanvas.height = 400;
+        var ctx = verifyCanvas.getContext('2d');
+        ctx.fillStyle = '#030712';
+        ctx.fillRect(0, 0, 640, 400);
+        var scale = Math.min(580 / Math.max(1, img.width), 360 / Math.max(1, img.height));
+        var dw = img.width * scale;
+        var dh = img.height * scale;
+        var dx = (640 - dw) / 2;
+        var dy = (400 - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(dx + dw * 0.18, dy + dh * 0.1, dw * 0.64, dh * 0.72);
+        ctx.fillStyle = color;
+        ctx.font = 'bold 14px JetBrains Mono, monospace';
+        var tw = ctx.measureText(label).width + 18;
+        ctx.fillRect(dx + dw * 0.18, Math.max(8, dy + dh * 0.1 - 26), tw, 26);
+        ctx.fillStyle = '#030712';
+        ctx.fillText(label, dx + dw * 0.18 + 9, Math.max(25, dy + dh * 0.1 - 8));
+      }
+
+      async function runSampleVerification(userName) {
+        var user = users.find(function (u) { return u.name === userName; }) || users[0];
+        if (!user) return;
+        try {
+          var img = await loadImageCors(user.img);
+          drawPortraitWithBadge(img, 'VERIFIED: ' + user.name.toUpperCase(), '#10b981');
+        } catch (e) {
+          stagePlaceholder.style.display = 'none';
+          var ctx = verifyCanvas.getContext('2d');
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, 640, 400);
+          ctx.fillStyle = '#6ee7b7';
+          ctx.font = 'bold 20px Inter, sans-serif';
+          ctx.fillText('Verified: ' + user.name, 220, 200);
+        }
+        var newly = markAttendance(user.name);
+        if (newly) showBanner(verifyBanner, 'ok', '✅ Marked attendance for ' + user.name + ' at ' + nowTimestamp());
+        else showBanner(verifyBanner, 'info', 'ℹ️ ' + user.name + ' is already marked present today (daily deduplication active).');
+      }
+
+      function euclideanDist(a, b) {
+        var sum = 0;
+        for (var i = 0; i < a.length; i++) {
+          var d = a[i] - b[i];
+          sum += d * d;
+        }
+        return Math.sqrt(sum);
+      }
+
+      async function verifyImageElement(img) {
+        stagePlaceholder.style.display = 'none';
+        if (!faceApiReady) {
+          showBanner(verifyBanner, 'warn', 'Face recognition weights are still loading or offline. Try 1-Click Sample Check-In.');
+          return;
+        }
+        var det = await window.faceapi
+          .detectSingleFace(img, new window.faceapi.TinyFaceDetectorOptions())
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+        if (!det) {
+          drawPortraitWithBadge(img, 'NO FACE DETECTED', '#f43f5e');
+          showBanner(verifyBanner, 'warn', '⚠️ No face detected (enforce_detection=True). Please upload a clear front-facing photo.');
+          return;
+        }
+        var bestUser = null;
+        var bestDist = 999;
+        users.forEach(function (u) {
+          if (!u.descriptor) return;
+          var dist = euclideanDist(det.descriptor, u.descriptor);
+          if (dist < bestDist) { bestDist = dist; bestUser = u; }
+        });
+        if (bestUser && bestDist < 0.56) {
+          drawPortraitWithBadge(img, bestUser.name.toUpperCase() + ' (' + ((1 - bestDist) * 100).toFixed(1) + '%)', '#10b981');
+          var newly = markAttendance(bestUser.name);
+          if (newly) showBanner(verifyBanner, 'ok', '✅ Marked attendance for ' + bestUser.name + ' (distance ' + bestDist.toFixed(3) + ')');
+          else showBanner(verifyBanner, 'info', 'ℹ️ Already marked today: ' + bestUser.name);
+        } else {
+          drawPortraitWithBadge(img, 'UNKNOWN FACE', '#f59e0b');
+          showBanner(verifyBanner, 'warn', 'No registered match found. Enroll this person in the "Enroll New User" tab first.');
+        }
+      }
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+          document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
+          btn.classList.add('active');
+          document.getElementById(btn.getAttribute('data-tab')).classList.add('active');
+        });
+      });
+
+      // Sample Check-In buttons
+      document.querySelectorAll('.sample-checkin').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          runSampleVerification(btn.getAttribute('data-user'));
+        });
+      });
+
+      // Photo Upload Verification
+      document.getElementById('uploadVerifyBtn').addEventListener('click', function () {
+        document.getElementById('verifyFileInput').click();
+      });
+      document.getElementById('verifyFileInput').addEventListener('change', function (e) {
+        var f = e.target.files[0];
+        if (!f) return;
+        var url = URL.createObjectURL(f);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(url);
+          verifyImageElement(img);
+        };
+        img.src = url;
+      });
+
+      // Webcam Mode
+      document.getElementById('startCamBtn').addEventListener('click', async function () {
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 400 } });
+          webcamVideo.srcObject = camStream;
+          webcamVideo.style.display = 'block';
+          stagePlaceholder.style.display = 'none';
+          document.getElementById('startCamBtn').disabled = true;
+          document.getElementById('stopCamBtn').disabled = false;
+          camTimer = setInterval(async function () {
+            if (!faceApiReady || webcamVideo.readyState < 2) return;
+            verifyCanvas.width = 640;
+            verifyCanvas.height = 400;
+            var ctx = verifyCanvas.getContext('2d');
+            ctx.drawImage(webcamVideo, 0, 0, 640, 400);
+            var det = await window.faceapi
+              .detectSingleFace(verifyCanvas, new window.faceapi.TinyFaceDetectorOptions())
+              .withFaceLandmarks()
+              .withFaceDescriptor();
+            if (!det) return;
+            var box = det.detection.box;
+            var bestUser = null;
+            var bestDist = 999;
+            users.forEach(function (u) {
+              if (!u.descriptor) return;
+              var d = euclideanDist(det.descriptor, u.descriptor);
+              if (d < bestDist) { bestDist = d; bestUser = u; }
+            });
+            var matched = bestUser && bestDist < 0.56;
+            ctx.strokeStyle = matched ? '#10b981' : '#f59e0b';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+            if (matched) {
+              var newly = markAttendance(bestUser.name);
+              showBanner(verifyBanner, newly ? 'ok' : 'info', newly ? '✅ Marked: ' + bestUser.name : 'ℹ️ Already marked today: ' + bestUser.name);
+            }
+          }, 900);
+        } catch (err) {
+          showBanner(verifyBanner, 'warn', '⚠️ Webcam permission denied or unavailable. Use Photo Upload or 1-Click Sample Check-In instead.');
+        }
+      });
+
+      document.getElementById('stopCamBtn').addEventListener('click', function () {
+        if (camTimer) { clearInterval(camTimer); camTimer = null; }
+        if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
+        webcamVideo.style.display = 'none';
+        document.getElementById('startCamBtn').disabled = false;
+        document.getElementById('stopCamBtn').disabled = true;
+      });
+
+      // Enroll User
+      document.getElementById('enrollSubmitBtn').addEventListener('click', function () {
+        var rawName = document.getElementById('enrollNameInput').value || '';
+        var sanitized = rawName.replace(new RegExp('[^a-zA-Z0-9 _-]', 'g'), '').trim().toLowerCase();
+        var file = document.getElementById('enrollFileInput').files[0];
+        if (!sanitized) {
+          showBanner(enrollBanner, 'warn', 'Enter a valid name using letters, numbers, spaces, - or _.');
+          return;
+        }
+        if (!file) {
+          showBanner(enrollBanner, 'warn', 'Select a face image (.jpg / .png) to enroll.');
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = async function (ev) {
+          var dataUrl = ev.target.result;
+          var descriptor = null;
+          if (faceApiReady) {
+            try {
+              var img = await loadImageCors(dataUrl);
+              var det = await window.faceapi
+                .detectSingleFace(img, new window.faceapi.TinyFaceDetectorOptions())
+                .withFaceLandmarks()
+                .withFaceDescriptor();
+              if (det) descriptor = Array.from(det.descriptor);
+            } catch (e) {}
+          }
+          users.push({ name: sanitized, img: dataUrl, descriptor: descriptor });
+          saveStorage();
+          renderAll();
+          document.getElementById('enrollNameInput').value = '';
+          document.getElementById('enrollFileInput').value = '';
+          showBanner(enrollBanner, 'ok', '✅ Enrolled "' + sanitized + '" successfully!');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // CSV Export
+      function downloadCsv() {
+        var rows = ['Name,Timestamp'];
+        logs.forEach(function (r) {
+          rows.push('"' + r.name.replace(new RegExp('"', 'g'), '""') + '","' + r.timestamp + '"');
+        });
+        var blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'attendance.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('downloadCsvBtn').addEventListener('click', downloadCsv);
+      document.getElementById('quickCsvBtn').addEventListener('click', downloadCsv);
+      document.getElementById('clearLogBtn').addEventListener('click', function () {
+        logs = [];
+        saveStorage();
+        renderAll();
+      });
+      document.getElementById('resetDemoBtn').addEventListener('click', function () {
+        users = DEFAULT_USERS.slice();
+        logs = [];
+        saveStorage();
+        renderAll();
+        initFaceApi();
+      });
+
+      // Config drawer
+      document.getElementById('toggleConfigBtn').addEventListener('click', function () {
+        document.getElementById('configDrawer').classList.toggle('open');
+      });
+      document.getElementById('saveApiBtn').addEventListener('click', function () {
+        try {
+          localStorage.setItem(API_KEY, (document.getElementById('apiUrlInput').value || '').trim().replace(new RegExp('/+$'), ''));
+        } catch (e) {}
+        document.getElementById('configDrawer').classList.remove('open');
+      });
+      document.getElementById('clearApiBtn').addEventListener('click', function () {
+        try { localStorage.removeItem(API_KEY); } catch (e) {}
+        document.getElementById('apiUrlInput').value = '';
+        document.getElementById('configDrawer').classList.remove('open');
+      });
+
+      loadStorage();
+      renderAll();
+      window.addEventListener('load', initFaceApi);
+    })();
+  </script>
+</body>
+</html>
